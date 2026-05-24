@@ -1,0 +1,10 @@
+**/__pycache__/
+**/*.py[cod]
+.venv/
+node_modules/
+dashboard/frontend/node_modules/
+dashboard/frontend/dist/
+.pytest_cache/
+.mypy_cache/
+.git/
+*.log

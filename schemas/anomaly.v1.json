@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://production-intelligence.local/schemas/anomaly.v1.json",
+  "title": "Anomaly",
+  "type": "object",
+  "required": ["anomaly_type", "score", "severity", "root_cause_category", "evidence"],
+  "properties": {
+    "transaction_id": {
+      "type": ["string", "null"],
+      "format": "uuid"
+    },
+    "anomaly_type": {
+      "enum": [
+        "latency_anomaly",
+        "dependency_flow_anomaly",
+        "queue_backlog_anomaly",
+        "deployment_regression",
+        "infrastructure_anomaly"
+      ]
+    },
+    "score": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "severity": {
+      "enum": ["low", "medium", "high", "critical"]
+    },
+    "root_cause_category": {
+      "enum": [
+        "external_dependency_issue",
+        "queue_consumer_failure",
+        "deployment_regression",
+        "internal_service_degradation",
+        "traffic_spike",
+        "infrastructure_failure"
+      ]
+    },
+    "evidence": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": true
+}

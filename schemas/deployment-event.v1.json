@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://production-intelligence.local/schemas/deployment-event.v1.json",
+  "title": "DeploymentEvent",
+  "type": "object",
+  "required": ["service_name", "version", "environment", "status"],
+  "properties": {
+    "service_name": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string"
+    },
+    "environment": {
+      "type": "string"
+    },
+    "status": {
+      "enum": ["started", "succeeded", "failed", "rolled_back"]
+    },
+    "deployed_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "metadata": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://production-intelligence.local/schemas/telemetry-event.v1.json",
+  "title": "TelemetryEvent",
+  "type": "object",
+  "required": ["event_type", "observed_at", "attributes"],
+  "properties": {
+    "event_type": {
+      "enum": ["log", "metric", "trace", "queue", "infra", "deployment"]
+    },
+    "service_name": {
+      "type": ["string", "null"]
+    },
+    "severity": {
+      "type": ["string", "null"]
+    },
+    "trace_id": {
+      "type": ["string", "null"]
+    },
+    "span_id": {
+      "type": ["string", "null"]
+    },
+    "transaction_id": {
+      "type": ["string", "null"],
+      "format": "uuid"
+    },
+    "correlation_id": {
+      "type": ["string", "null"]
+    },
+    "metric_name": {
+      "type": ["string", "null"]
+    },
+    "metric_value": {
+      "type": ["number", "null"]
+    },
+    "attributes": {
+      "type": "object"
+    },
+    "observed_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "additionalProperties": false
+}

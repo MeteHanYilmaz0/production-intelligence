@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: Production Intelligence
+    orgId: 1
+    folder: Production Intelligence
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /var/lib/grafana/dashboards

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://production-intelligence.local/schemas/infra-event.v1.json",
+  "title": "InfraEvent",
+  "type": "object",
+  "required": ["resource_type", "resource_name", "severity", "event_name", "status"],
+  "properties": {
+    "resource_type": {
+      "type": "string"
+    },
+    "resource_name": {
+      "type": "string"
+    },
+    "severity": {
+      "enum": ["info", "warning", "critical"]
+    },
+    "event_name": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string"
+    },
+    "attributes": {
+      "type": "object"
+    },
+    "observed_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "additionalProperties": false
+}

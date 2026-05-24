@@ -1,0 +1,161 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 0,
+  "id": null,
+  "links": [],
+  "liveNow": false,
+  "panels": [
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 0 },
+      "id": 1,
+      "targets": [
+        { "expr": "sum(rate(api_gateway_requests_total[1m]))", "legendFormat": "api gateway", "refId": "A" },
+        { "expr": "sum(rate(transaction_service_requests_total[1m]))", "legendFormat": "transaction service", "refId": "B" },
+        { "expr": "sum(rate(dashboard_backend_requests_total[1m]))", "legendFormat": "dashboard backend", "refId": "C" }
+      ],
+      "title": "Request Rate",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": { "defaults": { "unit": "ms" }, "overrides": [] },
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 0 },
+      "id": 2,
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(transaction_service_request_latency_seconds_bucket[5m])) by (le)) * 1000",
+          "legendFormat": "transaction p95",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(external_provider_latency_seconds_bucket[5m])) by (le)) * 1000",
+          "legendFormat": "provider p95",
+          "refId": "B"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(integration_worker_processing_latency_seconds_bucket[5m])) by (le)) * 1000",
+          "legendFormat": "worker p95",
+          "refId": "C"
+        }
+      ],
+      "title": "p95 Latency",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 0 },
+      "id": 3,
+      "targets": [
+        { "expr": "sum(integration_worker_consumer_up)", "legendFormat": "consumer up", "refId": "A" }
+      ],
+      "title": "Consumer Status",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 7 },
+      "id": 4,
+      "targets": [
+        {
+          "expr": "sum by (queue) (rabbitmq_queue_messages_ready{queue=~\"integration.transaction.created|integration.transaction.created.dlq\"})",
+          "legendFormat": "{{queue}} ready",
+          "refId": "A"
+        },
+        {
+          "expr": "sum by (queue) (rabbitmq_queue_messages_unacknowledged{queue=~\"integration.transaction.created|integration.transaction.created.dlq\"})",
+          "legendFormat": "{{queue}} unacked",
+          "refId": "B"
+        }
+      ],
+      "title": "Queue / DLQ Depth",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 7 },
+      "id": 5,
+      "targets": [
+        { "expr": "sum by (status) (transaction_outbox_events)", "legendFormat": "{{status}}", "refId": "A" }
+      ],
+      "title": "Outbox Events",
+      "type": "barchart"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 7 },
+      "id": 6,
+      "targets": [
+        {
+          "expr": "sum by (type, severity) (increase(anomaly_engine_anomalies_created_total[30m]))",
+          "legendFormat": "{{type}} {{severity}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Anomalies Created",
+      "type": "barchart"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 14 },
+      "id": 7,
+      "targets": [
+        {
+          "expr": "sum by (category) (increase(anomaly_engine_root_causes_created_total[30m]))",
+          "legendFormat": "{{category}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Root Cause Distribution",
+      "type": "piechart"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 14 },
+      "id": 8,
+      "targets": [
+        {
+          "expr": "sum by (operation, confidence_bucket) (increase(anomaly_engine_incidents_grouped_total[30m]))",
+          "legendFormat": "{{operation}} {{confidence_bucket}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Incident Grouping",
+      "type": "barchart"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 14 },
+      "id": 9,
+      "targets": [
+        { "expr": "sum(increase(llm_layer_explanations_total[30m]))", "legendFormat": "explanations", "refId": "A" },
+        { "expr": "sum(increase(llm_layer_summaries_total[30m]))", "legendFormat": "summaries", "refId": "B" }
+      ],
+      "title": "LLM Layer Usage",
+      "type": "stat"
+    }
+  ],
+  "refresh": "10s",
+  "schemaVersion": 39,
+  "style": "light",
+  "tags": ["production-intelligence"],
+  "templating": { "list": [] },
+  "time": { "from": "now-30m", "to": "now" },
+  "timezone": "browser",
+  "title": "Production Intelligence Overview",
+  "uid": "production-intelligence",
+  "version": 2,
+  "weekStart": ""
+}

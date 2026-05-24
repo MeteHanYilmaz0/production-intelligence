@@ -1,0 +1,300 @@
+name: production-intelligence
+
+x-common-env: &common-env
+  ENVIRONMENT: local
+  LOG_LEVEL: INFO
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+
+x-python-service: &python-service
+  restart: unless-stopped
+  networks:
+    - production-intelligence
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: production_intelligence
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ../../database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d production_intelligence"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - production-intelligence
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    command: >
+      sh -c "rabbitmq-plugins enable --offline rabbitmq_prometheus && rabbitmq-server"
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+      - "15692:15692"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - production-intelligence
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.116.1
+    restart: unless-stopped
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    volumes:
+      - ../../telemetry/collector/otel-collector-config.yaml:/etc/otelcol-contrib/config.yaml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+      - "8889:8889"
+    depends_on:
+      telemetry-normalizer:
+        condition: service_started
+    networks:
+      - production-intelligence
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ../../infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    depends_on:
+      - otel-collector
+    networks:
+      - production-intelligence
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - ../../infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../../infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3001:3000"
+    depends_on:
+      - prometheus
+    networks:
+      - production-intelligence
+
+  api-gateway:
+    <<: *python-service
+    build:
+      context: ../..
+      dockerfile: services/api-gateway/Dockerfile
+    environment:
+      <<: *common-env
+      SERVICE_NAME: api-gateway
+      USER_SERVICE_URL: http://user-service:8080
+      TRANSACTION_SERVICE_URL: http://transaction-service:8080
+    ports:
+      - "8080:8080"
+    depends_on:
+      user-service:
+        condition: service_started
+      transaction-service:
+        condition: service_started
+
+  user-service:
+    <<: *python-service
+    build:
+      context: ../..
+      dockerfile: services/user-service/Dockerfile
+    environment:
+      <<: *common-env
+      SERVICE_NAME: user-service
+    ports:
+      - "8081:8080"
+
+  transaction-service:
+    <<: *python-service
+    build:
+      context: ../..
+      dockerfile: services/transaction-service/Dockerfile
+    environment:
+      <<: *common-env
+      SERVICE_NAME: transaction-service
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/production_intelligence
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/%2F
+      TRANSACTION_EXCHANGE: transactions
+      TRANSACTION_CREATED_ROUTING_KEY: transaction.created
+    ports:
+      - "8082:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  integration-worker:
+    <<: *python-service
+    build:
+      context: ../..
+      dockerfile: services/integration-worker/Dockerfile
+    environment:
+      <<: *common-env
+      SERVICE_NAME: integration-worker
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/%2F
+      TRANSACTION_EXCHANGE: transactions
+      TRANSACTION_CREATED_ROUTING_KEY: transaction.created
+      TRANSACTION_QUEUE: integration.transaction.created
+      TRANSACTION_DLX: transactions.dlx
+      TRANSACTION_DLQ: integration.transaction.created.dlq
+      TRANSACTION_SERVICE_URL: http://transaction-service:8080
+      EXTERNAL_PROVIDER_URL: http://external-provider-mock:8080
+      WORKER_MAX_RETRY_ATTEMPTS: 3
+      WORKER_RETRY_BACKOFF_SECONDS: 1
+    ports:
+      - "8083:8080"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      transaction-service:
+        condition: service_started
+
+  external-provider-mock:
+    <<: *python-service
+    build:
+      context: ../..
+      dockerfile: services/external-provider-mock/Dockerfile
+    environment:
+      <<: *common-env
+      SERVICE_NAME: external-provider-mock
+    ports:
+      - "8084:8080"
+
+  telemetry-normalizer:
+    <<: *python-service
+    build:
+      context: ../..
+      dockerfile: telemetry/normalizer/Dockerfile
+    environment:
+      <<: *common-env
+      SERVICE_NAME: telemetry-normalizer
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/production_intelligence
+    ports:
+      - "8090:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  telemetry-correlator:
+    <<: *python-service
+    build:
+      context: ../..
+      dockerfile: telemetry/correlator/Dockerfile
+    environment:
+      <<: *common-env
+      SERVICE_NAME: telemetry-correlator
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/production_intelligence
+    ports:
+      - "8091:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  anomaly-engine:
+    <<: *python-service
+    build:
+      context: ../..
+      dockerfile: anomaly-engine/Dockerfile
+    environment:
+      <<: *common-env
+      SERVICE_NAME: anomaly-engine
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/production_intelligence
+      RABBITMQ_MANAGEMENT_URL: http://rabbitmq:15672
+      RABBITMQ_MANAGEMENT_USER: guest
+      RABBITMQ_MANAGEMENT_PASSWORD: guest
+      TRANSACTION_QUEUE: integration.transaction.created
+    ports:
+      - "8092:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  llm-layer:
+    <<: *python-service
+    build:
+      context: ../..
+      dockerfile: llm-layer/Dockerfile
+    environment:
+      <<: *common-env
+      SERVICE_NAME: llm-layer
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-8}
+    ports:
+      - "8093:8080"
+
+  dashboard-backend:
+    <<: *python-service
+    build:
+      context: ../..
+      dockerfile: dashboard/backend/Dockerfile
+    environment:
+      <<: *common-env
+      SERVICE_NAME: dashboard-backend
+      API_GATEWAY_URL: http://api-gateway:8080
+      TRANSACTION_SERVICE_URL: http://transaction-service:8080
+      EXTERNAL_PROVIDER_URL: http://external-provider-mock:8080
+      INTEGRATION_WORKER_URL: http://integration-worker:8080
+      TELEMETRY_NORMALIZER_URL: http://telemetry-normalizer:8080
+      TELEMETRY_CORRELATOR_URL: http://telemetry-correlator:8080
+      ANOMALY_ENGINE_URL: http://anomaly-engine:8080
+      LLM_LAYER_URL: http://llm-layer:8080
+      RABBITMQ_MANAGEMENT_URL: http://rabbitmq:15672
+      RABBITMQ_MANAGEMENT_USER: guest
+      RABBITMQ_MANAGEMENT_PASSWORD: guest
+      TRANSACTION_QUEUE: integration.transaction.created
+      TRANSACTION_DLQ: integration.transaction.created.dlq
+    ports:
+      - "8094:8080"
+    depends_on:
+      - api-gateway
+      - anomaly-engine
+      - llm-layer
+      - telemetry-correlator
+
+  dashboard-frontend:
+    restart: unless-stopped
+    build:
+      context: ../..
+      dockerfile: dashboard/frontend/Dockerfile
+    ports:
+      - "3000:80"
+    depends_on:
+      - dashboard-backend
+    networks:
+      - production-intelligence
+
+volumes:
+  postgres-data:
+
+networks:
+  production-intelligence:
+    driver: bridge
