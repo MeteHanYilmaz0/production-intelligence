@@ -78,10 +78,16 @@ class FeatureExtractor:
         provider_events = [event for event in reconstructed.events if event["event_type"] == "external_provider.call"]
         provider_event = provider_events[-1] if provider_events else None
         failed_events = [event for event in reconstructed.events if event.get("status") not in ("OK", "COMPLETED", "PENDING")]
+        # Provider calls give a lower bound when worker metadata is missing.
         retry_count = max(len(provider_events) - 1, 0)
         for event in reconstructed.events:
+            # Consumption and provider events repeat the same zero-based attempt.
             payload = event.get("payload") or {}
-            retry_count += int(payload.get("retry_count", 0) or 0)
+            retries = int(payload.get("retry_count", 0) or 0)
+            if event["event_type"] == "queue.retry_exhausted":
+                # The worker increments the counter before reporting exhaustion.
+                retries -= 1
+            retry_count = max(retry_count, retries)
         error_rate = len(failed_events) / len(reconstructed.events) if reconstructed.events else 0
         telemetry_events = reconstructed.telemetry_events
         trace_events = [event for event in telemetry_events if event.get("event_type") == "trace"]
