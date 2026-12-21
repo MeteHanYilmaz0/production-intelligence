@@ -19,13 +19,13 @@ jobs:
           node-version: "22"
 
       - name: Python syntax check
-        run: python -m compileall production-intelligence
+        run: git ls-files -z -- '*.py' | xargs -0 python -m py_compile --
 
       - name: Docker Compose config
-        run: docker compose -f production-intelligence/infra/docker-compose/docker-compose.yml config --quiet
+        run: docker compose -f infra/docker-compose/docker-compose.yml config --quiet
 
       - name: Frontend build
-        working-directory: production-intelligence/dashboard/frontend
+        working-directory: dashboard/frontend
         run: |
-          npm install
+          npm ci
           npm run build
